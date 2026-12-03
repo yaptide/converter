@@ -104,6 +104,29 @@ def get_filter(filter_dict: dict) -> Optional[Union[ParticleFilter, CustomFilter
     return get_custom_filter(filter_dict)
 
 
+def get_output_detector(detectors_json: dict, output: dict) -> dict:
+    """Returns the detector of the output.
+
+    Raises ValueError for a zone output and for a detector that is not selected or does not exist.
+    """
+    if output.get("scoringType") == "ZONE":
+        raise output_zone_error(output["name"], "FLUKA")
+
+    detector_uuid = output.get("detectorUuid")
+    for detector in detectors_json["detectors"]:
+        if detector_uuid and detector["uuid"] == detector_uuid:
+            return detector
+
+    raise output_detector_error(output["name"], detector_uuid)
+
+
+def check_quantity_filters(output: dict, filter_uuids: set[str]) -> None:
+    """Raises ValueError for a quantity of the output whose filter is not selected or does not exist."""
+    for quantity in output["quantities"]:
+        if "filter" in quantity and quantity["filter"] not in filter_uuids:
+            raise quantity_filter_error(quantity["name"], output["name"], quantity["filter"])
+
+
 def parse_scorings(detectors_json: dict, scorings_json: dict) -> list[Scoring]:
     """Creates list of Scorings from dictionaries"""
     filters: dict[str, Union[ParticleFilter, CustomFilter]] = {}
@@ -116,24 +139,8 @@ def parse_scorings(detectors_json: dict, scorings_json: dict) -> list[Scoring]:
 
     scorings: list[Scoring] = []
     for output in scorings_json["outputs"]:
-        if output.get("scoringType") == "ZONE":
-            raise output_zone_error(output["name"], "FLUKA")
-
-        detector_uuid = output.get("detectorUuid")
-        detector = next(
-            (
-                detector
-                for detector in detectors_json["detectors"]
-                if detector_uuid and detector["uuid"] == detector_uuid
-            ),
-            None,
-        )
-        if detector is None:
-            raise output_detector_error(output["name"], detector_uuid)
-
-        for quantity in output["quantities"]:
-            if "filter" in quantity and quantity["filter"] not in filter_uuids:
-                raise quantity_filter_error(quantity["name"], output["name"], quantity["filter"])
+        detector = get_output_detector(detectors_json, output)
+        check_quantity_filters(output, filter_uuids)
 
         parsed_detector = parse_detector(detector)
         if not parsed_detector:

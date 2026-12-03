@@ -132,7 +132,8 @@ def test_fluka_removed_filter_in_output_with_unsupported_detector() -> None:
     """Test that FLUKA reports a removed filter even when the output detector is skipped as unsupported."""
     project = load_project("fluka")
     output, quantity = first_filtered_quantity(project)
-    detector = next(d for d in project["detectorManager"]["detectors"] if d["uuid"] == output["detectorUuid"])
+    detectors = {detector["uuid"]: detector for detector in project["detectorManager"]["detectors"]}
+    detector = detectors[output["detectorUuid"]]
     detector["geometryData"]["geometryType"] = "Zone"
     quantity["filter"] = "removed-filter"
 
@@ -147,7 +148,8 @@ def test_fluka_skips_quantity_with_unsupported_filter() -> None:
     """Test that FLUKA still skips a quantity whose filter exists but cannot be converted."""
     project = load_project("fluka")
     _, quantity = first_filtered_quantity(project)
-    scoring_filter = next(f for f in project["scoringManager"]["filters"] if f["uuid"] == quantity["filter"])
+    filters = {scoring_filter["uuid"]: scoring_filter for scoring_filter in project["scoringManager"]["filters"]}
+    scoring_filter = filters[quantity["filter"]]
     scoring_filter["rules"] = [{"keyword": "E", "operator": "less_than", "value": 1.0}]
 
     scorings = parse_scorings(project["detectorManager"], project["scoringManager"])
