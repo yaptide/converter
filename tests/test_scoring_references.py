@@ -1,10 +1,12 @@
 import copy
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from converter.api import get_parser_from_str, run_parser
+from converter.fluka.helper_parsers.scoring_parser import parse_scorings
 
 TESTS = Path(__file__).parent
 PROJECTS = {
@@ -34,6 +36,16 @@ def first_filtered_quantity(project: dict) -> tuple[dict, dict]:
     raise AssertionError("The test project has no filtered quantity")
 
 
+def output_pattern(output: dict) -> str:
+    """Return a regex matching the start of an error about the output."""
+    return f'^Output "{re.escape(output["name"])}"'
+
+
+def quantity_pattern(output: dict, quantity: dict) -> str:
+    """Return a regex matching the start of an error about the quantity in the output."""
+    return f'^Quantity "{re.escape(quantity["name"])}" in output "{re.escape(output["name"])}"'
+
+
 @pytest.mark.parametrize("simulator", PROJECTS)
 def test_project_converts(simulator: str) -> None:
     """Test that the unchanged test projects still convert."""
@@ -49,7 +61,7 @@ def test_removed_detector(simulator: str) -> None:
 
     with pytest.raises(
         ValueError,
-        match=rf'^Output "{output["name"]}" uses a detector that does not exist \(uuid removed-detector\)\.$',
+        match=output_pattern(output) + r" uses a detector that does not exist \(uuid removed-detector\)\.$",
     ):
         convert(simulator, project)
 
@@ -63,8 +75,7 @@ def test_removed_filter(simulator: str) -> None:
 
     with pytest.raises(
         ValueError,
-        match=rf'^Quantity "{quantity["name"]}" in output "{output["name"]}" uses a filter that does not exist '
-        r"\(uuid removed-filter\)\.$",
+        match=quantity_pattern(output, quantity) + r" uses a filter that does not exist \(uuid removed-filter\)\.$",
     ):
         convert(simulator, project)
 
@@ -79,7 +90,7 @@ def test_filter_checked_but_not_selected(simulator: str, filter_uuid) -> None:
 
     with pytest.raises(
         ValueError,
-        match=rf'^Quantity "{quantity["name"]}" in output "{output["name"]}" has Filter checked but no filter selected\.$',
+        match=quantity_pattern(output, quantity) + r" has Filter checked but no filter selected\.$",
     ):
         convert(simulator, project)
 
@@ -95,21 +106,50 @@ def test_output_without_detector(simulator: str, detector_uuid) -> None:
     else:
         output["detectorUuid"] = detector_uuid
 
-    with pytest.raises(ValueError, match=rf'^Output "{output["name"]}" has no detector selected\.$'):
+    with pytest.raises(ValueError, match=output_pattern(output) + r" has no detector selected\.$"):
         convert(simulator, project)
 
 
-@pytest.mark.parametrize("simulator, simulator_name", [("shieldhit", "SHIELD-HIT12A"), ("fluka", "FLUKA")])
+@pytest.mark.parametrize(
+    "simulator, simulator_name", [("shieldhit", "SHIELD-HIT12A"), ("fluka", "FLUKA"), ("geant4", "Geant4")]
+)
 def test_zone_output(simulator: str, simulator_name: str) -> None:
     """Test that a zone output explains that zone scoring is not supported."""
     project = load_project(simulator)
     output = project["scoringManager"]["outputs"][0]
     output["scoringType"] = "ZONE"
     del output["detectorUuid"]
-    output["zoneUuid"] = project["zoneManager"]["zones"][0]["uuid"]
+    output["zoneUuid"] = "zone-uuid"
 
     with pytest.raises(
         ValueError,
-        match=rf'^Output "{output["name"]}" scores in a zone, which {simulator_name} conversion does not support\.',
+        match=output_pattern(output) + rf" scores in a zone, which {simulator_name} conversion does not support\.",
     ):
         convert(simulator, project)
+
+
+def test_fluka_removed_filter_in_output_with_unsupported_detector() -> None:
+    """Test that FLUKA reports a removed filter even when the output detector is skipped as unsupported."""
+    project = load_project("fluka")
+    output, quantity = first_filtered_quantity(project)
+    detector = next(d for d in project["detectorManager"]["detectors"] if d["uuid"] == output["detectorUuid"])
+    detector["geometryData"]["geometryType"] = "Zone"
+    quantity["filter"] = "removed-filter"
+
+    with pytest.raises(
+        ValueError,
+        match=quantity_pattern(output, quantity) + r" uses a filter that does not exist ",
+    ):
+        parse_scorings(project["detectorManager"], project["scoringManager"])
+
+
+def test_fluka_skips_quantity_with_unsupported_filter() -> None:
+    """Test that FLUKA still skips a quantity whose filter exists but cannot be converted."""
+    project = load_project("fluka")
+    _, quantity = first_filtered_quantity(project)
+    scoring_filter = next(f for f in project["scoringManager"]["filters"] if f["uuid"] == quantity["filter"])
+    scoring_filter["rules"] = [{"keyword": "E", "operator": "less_than", "value": 1.0}]
+
+    scorings = parse_scorings(project["detectorManager"], project["scoringManager"])
+
+    assert [scoring.quantities for scoring in scorings] == [[]]

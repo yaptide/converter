@@ -1,7 +1,7 @@
 import converter.geant4.utils as utils
 from typing import Dict, Any, List
 from converter.common import convert_beam_energy
-from converter.scoring_errors import output_detector_error, quantity_filter_error
+from converter.scoring_errors import output_detector_error, output_zone_error, quantity_filter_error
 
 # skipcq: PYL-W0511
 # TODO geantino names needs better mapping or handling
@@ -140,6 +140,8 @@ class Geant4MacroGenerator:
 
         detector_quantities: Dict[str, List[Dict[str, Any]]] = {}
         for output in outputs:
+            if output.get("scoringType") == "ZONE":
+                raise output_zone_error(output.get("name", ""), "Geant4")
             detector_uuid = output.get("detectorUuid")
             if detector_uuid not in detectors:
                 raise output_detector_error(output.get("name", ""), detector_uuid)

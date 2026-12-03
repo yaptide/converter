@@ -131,6 +131,10 @@ def parse_scorings(detectors_json: dict, scorings_json: dict) -> list[Scoring]:
         if detector is None:
             raise output_detector_error(output["name"], detector_uuid)
 
+        for quantity in output["quantities"]:
+            if "filter" in quantity and quantity["filter"] not in filter_uuids:
+                raise quantity_filter_error(quantity["name"], output["name"], quantity["filter"])
+
         parsed_detector = parse_detector(detector)
         if not parsed_detector:
             # Skip not cartesian mesh detectors
@@ -140,8 +144,6 @@ def parse_scorings(detectors_json: dict, scorings_json: dict) -> list[Scoring]:
         for quantity in output["quantities"]:
             scoring_filter = None
             if "filter" in quantity:
-                if quantity["filter"] not in filter_uuids:
-                    raise quantity_filter_error(quantity["name"], output["name"], quantity["filter"])
                 scoring_filter = filters.get(quantity["filter"])
                 if scoring_filter is None:
                     # Skip not supported filter

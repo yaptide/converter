@@ -1,4 +1,5 @@
 import itertools
+from typing import Optional
 import re
 
 import converter.solid_figures as solid_figures
@@ -302,18 +303,21 @@ class ShieldhitParser(Parser):
 
     def _parse_outputs(self, json: dict) -> list[ScoringOutput]:
         """Parses scoring outputs from the input json."""
-        outputs = [
-            ScoringOutput(
-                filename=output_dict["name"] + ".bdo",
-                fileformat=output_dict["fileFormat"] if "fileFormat" in output_dict else "",
-                geometry=self._get_output_detector_name(output_dict),
-                quantities=[
-                    self._parse_output_quantity(quantity, output_dict["name"])
-                    for quantity in output_dict.get("quantities", [])
-                ],
+        outputs = []
+        for output_dict in json["scoringManager"]["outputs"]:
+            geometry = self._get_output_detector_name(output_dict)
+            quantities = [
+                self._parse_output_quantity(quantity, output_dict["name"])
+                for quantity in output_dict.get("quantities", [])
+            ]
+            outputs.append(
+                ScoringOutput(
+                    filename=output_dict["name"] + ".bdo",
+                    fileformat=output_dict["fileFormat"] if "fileFormat" in output_dict else "",
+                    geometry=geometry,
+                    quantities=quantities,
+                )
             )
-            for output_dict in json["scoringManager"]["outputs"]
-        ]
 
         return outputs
 
