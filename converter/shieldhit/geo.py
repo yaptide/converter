@@ -52,7 +52,8 @@ def _parse_box(box: BoxFigure, number: int) -> str:
     ranges, rotation = "", ""
     if any(angle != 0 for angle in box.rotation):
         angle_x, angle_y, angle_z = box.rotation
-        rotation = f"\n* rotation angles: {angle_x}*, {angle_y}*, {angle_z}*, center {box.position}"
+        x, y, z = box.position
+        rotation = f"\n* rotation angles: {angle_x}*, {angle_y}*, {angle_z}*, center ({x}, {y}, {z})"
     else:
         for axis, name in enumerate("XYZ"):
             axis_min = format_float(start_position[axis], 10)
