@@ -39,12 +39,15 @@ class FiguresCard:
                 )
                 if figure.is_rotated:
                     # the box is defined around the origin and placed by its ROT-DEFI transformation
+                    x_center = format_float(figure.position[0], n=16)
+                    y_center = format_float(figure.position[1], n=16)
+                    z_center = format_float(figure.position[2], n=16)
                     line += (
                         f"* box {figure.name}\n"
+                        f"* center ({x_center:+#}, {y_center:+#}, {z_center:+#})\n"
                         f"* X, Y, Z side lengths:"
                         f" {x_length:+#}, {y_length:+#}, {z_length:+#}\n"
-                        f"* rotation angles: {figure.rotation[0]}*, {figure.rotation[1]}*, {figure.rotation[2]}*,"
-                        f" center ({figure.position[0]}, {figure.position[1]}, {figure.position[2]})\n"
+                        f"* rotation angles: {figure.rotation[0]}*, {figure.rotation[1]}*, {figure.rotation[2]}*\n"
                         f"$Start_transform -{figure.transformation_name}\n"
                         f"{body}\n"
                         f"$End_transform"

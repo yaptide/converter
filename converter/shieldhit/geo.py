@@ -49,11 +49,14 @@ def _parse_box(box: BoxFigure, number: int) -> str:
         box.position[2] - diagonal_vec[2] / 2,
     )
 
-    ranges, rotation = "", ""
+    ranges, rotation, center = "", "", ""
     if any(angle != 0 for angle in box.rotation):
         angle_x, angle_y, angle_z = box.rotation
-        x, y, z = box.position
-        rotation = f"\n* rotation angles: {angle_x}*, {angle_y}*, {angle_z}*, center ({x}, {y}, {z})"
+        x_center = format_float(box.position[0], 16)
+        y_center = format_float(box.position[1], 16)
+        z_center = format_float(box.position[2], 16)
+        center = f"* center ({x_center:+#}, {y_center:+#}, {z_center:+#})\n"
+        rotation = f"\n* rotation angles: {angle_x}*, {angle_y}*, {angle_z}*"
     else:
         for axis, name in enumerate("XYZ"):
             axis_min = format_float(start_position[axis], 10)
@@ -62,13 +65,14 @@ def _parse_box(box: BoxFigure, number: int) -> str:
 
     box_template = """
 * box {name}
-{ranges}* X, Y, Z side lengths: {x_edge_length:+#}, {y_edge_length:+#}, {z_edge_length:+#}{rotation}
+{ranges}{center}* X, Y, Z side lengths: {x_edge_length:+#}, {y_edge_length:+#}, {z_edge_length:+#}{rotation}
   BOX {number:>4}{p1:>10}{p2:>10}{p3:>10}{p4:>10}{p5:>10}{p6:>10}
           {p7:>10}{p8:>10}{p9:>10}{p10:>10}{p11:>10}{p12:>10}"""
 
     return box_template.format(
         name=box.name,
         ranges=ranges,
+        center=center,
         rotation=rotation,
         x_edge_length=format_float(box.x_edge_length, 16),
         y_edge_length=format_float(box.y_edge_length, 16),
