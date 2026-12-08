@@ -18,7 +18,7 @@ def rotated_box(name="fig0", position=(3.0, -2.0, 1.0), rotation=(30, 40, 50)):
 def test_rotated_box_is_placed_by_transformation():
     """Test if a rotated box is written as RPP centered at the origin"""
     lines = str(FiguresCard(data=[rotated_box()])).splitlines()
-    i = lines.index("$Start_transform -rotfig0")
+    i = lines.index("$Start_transform -rfig0")
     assert lines[i + 1].startswith("RPP fig0 -5.0 +5.0 -0.5 +0.5 -0.5 +0.5")
     assert lines[i + 2] == "$End_transform"
 
@@ -27,9 +27,9 @@ def test_rot_defi_cards():
     """Test if ROT-DEFI cards rotate about X, Y, Z and translate by minus the position"""
     assert str(TransformationsCard(data=[rotated_box()])).splitlines() == [
         "* rotation and position of box fig0",
-        "ROT-DEFI      1001.0       0.0      30.0      -3.0       2.0      -1.0rotfig0",
-        "ROT-DEFI      1002.0       0.0      40.0                              rotfig0",
-        "ROT-DEFI      1003.0       0.0      50.0                              rotfig0",
+        "ROT-DEFI      1001.0       0.0      30.0      -3.0       2.0      -1.0rfig0",
+        "ROT-DEFI      1002.0       0.0      40.0                              rfig0",
+        "ROT-DEFI      1003.0       0.0      50.0                              rfig0",
     ]
 
 
@@ -42,13 +42,13 @@ def test_rotated_boxes_have_separate_transformations():
     ]
     assert str(TransformationsCard(data=boxes)).splitlines() == [
         "* rotation and position of box fig0",
-        "ROT-DEFI      1001.0       0.0      30.0      -1.0       0.0       0.0rotfig0",
-        "ROT-DEFI      1002.0       0.0       0.0                              rotfig0",
-        "ROT-DEFI      1003.0       0.0       0.0                              rotfig0",
+        "ROT-DEFI      1001.0       0.0      30.0      -1.0       0.0       0.0rfig0",
+        "ROT-DEFI      1002.0       0.0       0.0                              rfig0",
+        "ROT-DEFI      1003.0       0.0       0.0                              rfig0",
         "* rotation and position of box fig2",
-        "ROT-DEFI      2001.0       0.0       0.0       0.0      -5.0       0.0rotfig2",
-        "ROT-DEFI      2002.0       0.0       0.0                              rotfig2",
-        "ROT-DEFI      2003.0       0.0      45.0                              rotfig2",
+        "ROT-DEFI      2001.0       0.0       0.0       0.0      -5.0       0.0rfig2",
+        "ROT-DEFI      2002.0       0.0       0.0                              rfig2",
+        "ROT-DEFI      2003.0       0.0      45.0                              rfig2",
     ]
 
 
@@ -57,6 +57,15 @@ def test_rot_defi_angles_are_normalized():
     box = rotated_box(rotation=(270, 180, -200))
     angles = [line[30:40].strip() for line in str(TransformationsCard(data=[box])).splitlines()[1:]]
     assert angles == ["-90.0", "-180.0", "160.0"]
+
+
+def test_rotated_world_fits_transformation_name():
+    """Test if the longest figure names (world and boundary of the world zone) give valid transformation names"""
+    boxes = [rotated_box("figworld"), rotated_box("figbound")]
+    lines = str(TransformationsCard(data=boxes)).splitlines()
+    assert lines[1].endswith("rfigworld")
+    assert lines[5].endswith("rfigbound")
+    assert "$Start_transform -rfigworld" in str(FiguresCard(data=boxes))
 
 
 def test_unrotated_box_has_no_transformation():

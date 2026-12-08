@@ -37,7 +37,7 @@ class FlukaBox(FlukaFigure):
 
     @property
     def transformation_name(self) -> str:
-        return f"rot{self.name}"
+        return f"r{self.name}"
 
 
 @dataclass(frozen=False)
