@@ -48,4 +48,4 @@ class TransformationsCard:
             result += str(Card(self.codewd, [x_axis, "0.0", angle_x, *offsets], name)) + "\n"
             result += str(Card(self.codewd, [y_axis, "0.0", angle_y], name)) + "\n"
             result += str(Card(self.codewd, [z_axis, "0.0", angle_z], name)) + "\n"
-        return result.strip()
+        return result

@@ -35,8 +35,7 @@ proton beam simulation
 * default physics settings for hadron therapy
 DEFAULTS                                                              HADROTHE
 {BEAM}
-{TRANSFORMATIONS}
-* geometry description starts here
+{TRANSFORMATIONS}* geometry description starts here
 GEOBEGIN                                                              COMBNAME
     0    0
 {FIGURES}
