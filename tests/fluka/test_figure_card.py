@@ -52,6 +52,13 @@ def test_rotated_boxes_have_separate_transformations():
     ]
 
 
+def test_rot_defi_angles_are_normalized():
+    """Test if rotation angles are written in the range from -180 to 180 degrees, as documented for ROT-DEFI"""
+    box = rotated_box(rotation=(270, 180, -200))
+    angles = [line[30:40].strip() for line in str(TransformationsCard(data=[box])).splitlines()[1:]]
+    assert angles == ["-90.0", "-180.0", "160.0"]
+
+
 def test_unrotated_box_has_no_transformation():
     """Test if a box without rotation gets no transformation"""
     box = parse_box(solid_figures.BoxFigure(position=(1.0, 2.0, 3.0), x_edge_length=2))
