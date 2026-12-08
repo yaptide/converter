@@ -12,9 +12,10 @@ class TransformationsCard:
     """
     Class representing roto-translations of rotated boxes in Fluka input. They have to be
     outside of the geometry description. Every rotated box is represented by three lines
-    with the same name, combined by Fluka into one transformation:
+    with the same transformation index and name, combined by Fluka into one transformation:
         codewd - "ROT-DEFI"
-        what(1) - 101, 201, 301: rotation about the X, Y and Z axis
+        what(1) - axis + 1000 * index: axis 1, 2, 3 is rotation about the X, Y and Z axis,
+                  index 1, 2, ... is a separate transformation for every rotated box
         what(2) - polar angle, always 0
         what(3) - rotation angle
         what(4) - what(6) - translation, applied before the rotation (first line only)
@@ -30,16 +31,16 @@ class TransformationsCard:
     def __str__(self) -> str:
         """Return card as string."""
         result = ""
-        for figure in self.data:
-            if type(figure) is not FlukaBox or not figure.is_rotated:
-                continue
+        rotated_boxes = [figure for figure in self.data if type(figure) is FlukaBox and figure.is_rotated]
+        for index, figure in enumerate(rotated_boxes, start=1):
             name = figure.transformation_name
             if len(name) > MAX_NAME_LENGTH:
                 raise ValueError(f"Transformation name {name} is longer than {MAX_NAME_LENGTH} characters")
             angle_x, angle_y, angle_z = (str(format_float(float(angle), 10)) for angle in figure.rotation)
             offsets = [str(format_float(-float(coordinate), 10)) for coordinate in figure.position]
             result += f"* rotation and position of box {figure.name}\n"
-            result += str(Card(self.codewd, ["101", "0.0", angle_x, *offsets], name)) + "\n"
-            result += str(Card(self.codewd, ["201", "0.0", angle_y], name)) + "\n"
-            result += str(Card(self.codewd, ["301", "0.0", angle_z], name)) + "\n"
+            x_axis, y_axis, z_axis = (str(1000 * index + axis) for axis in (1, 2, 3))
+            result += str(Card(self.codewd, [x_axis, "0.0", angle_x, *offsets], name)) + "\n"
+            result += str(Card(self.codewd, [y_axis, "0.0", angle_y], name)) + "\n"
+            result += str(Card(self.codewd, [z_axis, "0.0", angle_z], name)) + "\n"
         return result.strip()

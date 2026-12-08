@@ -4,14 +4,14 @@ from converter.fluka.cards.transformation_card import TransformationsCard
 from converter.fluka.helper_parsers.figure_parser import parse_box
 
 
-def rotated_box():
-    """Return a rotated box parsed for Fluka, named fig0"""
+def rotated_box(name="fig0", position=(3.0, -2.0, 1.0), rotation=(30, 40, 50)):
+    """Return a rotated box parsed for Fluka"""
     box = parse_box(
         solid_figures.BoxFigure(
-            position=(3.0, -2.0, 1.0), rotation=(30, 40, 50), x_edge_length=10, y_edge_length=1, z_edge_length=1
+            position=position, rotation=rotation, x_edge_length=10, y_edge_length=1, z_edge_length=1
         )
     )
-    box.name = "fig0"
+    box.name = name
     return box
 
 
@@ -27,9 +27,28 @@ def test_rot_defi_cards():
     """Test if ROT-DEFI cards rotate about X, Y, Z and translate by minus the position"""
     assert str(TransformationsCard(data=[rotated_box()])).splitlines() == [
         "* rotation and position of box fig0",
-        "ROT-DEFI       101.0       0.0      30.0      -3.0       2.0      -1.0rotfig0",
-        "ROT-DEFI       201.0       0.0      40.0                              rotfig0",
-        "ROT-DEFI       301.0       0.0      50.0                              rotfig0",
+        "ROT-DEFI      1001.0       0.0      30.0      -3.0       2.0      -1.0rotfig0",
+        "ROT-DEFI      1002.0       0.0      40.0                              rotfig0",
+        "ROT-DEFI      1003.0       0.0      50.0                              rotfig0",
+    ]
+
+
+def test_rotated_boxes_have_separate_transformations():
+    """Test if every rotated box gets its own transformation index, as Fluka combines cards sharing one"""
+    boxes = [
+        rotated_box("fig0", position=(1.0, 0.0, 0.0), rotation=(30, 0, 0)),
+        parse_box(solid_figures.BoxFigure(position=(0.0, 0.0, 9.0))),
+        rotated_box("fig2", position=(0.0, 5.0, 0.0), rotation=(0, 0, 45)),
+    ]
+    assert str(TransformationsCard(data=boxes)).splitlines() == [
+        "* rotation and position of box fig0",
+        "ROT-DEFI      1001.0       0.0      30.0      -1.0       0.0       0.0rotfig0",
+        "ROT-DEFI      1002.0       0.0       0.0                              rotfig0",
+        "ROT-DEFI      1003.0       0.0       0.0                              rotfig0",
+        "* rotation and position of box fig2",
+        "ROT-DEFI      2001.0       0.0       0.0       0.0      -5.0       0.0rotfig2",
+        "ROT-DEFI      2002.0       0.0       0.0                              rotfig2",
+        "ROT-DEFI      2003.0       0.0      45.0                              rotfig2",
     ]
 
 
