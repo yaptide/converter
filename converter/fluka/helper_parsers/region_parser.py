@@ -16,6 +16,12 @@ class BoolOperation(Enum):
     INTERSECTION = 1
     SUBTRACTION = 2
 
+    def reversed(self) -> "BoolOperation":
+        """Return the opposite operation."""
+        if self == BoolOperation.INTERSECTION:
+            return BoolOperation.SUBTRACTION
+        return BoolOperation.INTERSECTION
+
 
 @dataclass(frozen=False)
 class FlukaRegion:
@@ -91,24 +97,24 @@ def subtract_regions(
     zone: list[tuple[BoolOperation, str]], regions: list[FlukaRegion]
 ) -> list[list[tuple[BoolOperation, str]]]:
     """Return the zone without the given regions, as a list of zones joined by union."""
-    reverse = {
-        BoolOperation.INTERSECTION: BoolOperation.SUBTRACTION,
-        BoolOperation.SUBTRACTION: BoolOperation.INTERSECTION,
-    }
-    result = [zone]
+    # Regions are unions of zones, so subtracting all regions = subtracting all their zones
+    all_zones = []
     for region in regions:
-        for region_zone in region.figures_operators:
-            new_result = []
-            for result_zone in result:
-                for operation, figure_name in region_zone:
-                    reversed_operation = (reverse[operation], figure_name)
-                    if (operation, figure_name) in result_zone:
-                        continue  # empty zone: figure both intersected and subtracted
-                    if reversed_operation in result_zone:
-                        new_result.append(result_zone)
-                    else:
-                        new_result.append([*result_zone, reversed_operation])
-            result = new_result
+        all_zones.extend(region.figures_operators)
+
+    result = [zone]
+    for subtracted_zone in all_zones:
+        new_result = []
+        for result_zone in result:  # remove subtracted_zone from every zone found so far
+            for operation, figure_name in subtracted_zone:  # each figure gives one new zone, with reversed operation
+                reversed_operation = (operation.reversed(), figure_name)
+                if (operation, figure_name) in result_zone:
+                    continue  # empty zone: figure both intersected and subtracted
+                if reversed_operation in result_zone:
+                    new_result.append(result_zone)  # operation already there, zone unchanged
+                else:
+                    new_result.append([*result_zone, reversed_operation])
+        result = new_result
     return result
 
 
