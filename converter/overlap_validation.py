@@ -88,10 +88,10 @@ def _in_zone(zone: dict, figures: dict, point: list[float]) -> bool:
     )
 
 
-def _any_point_where(box: Box, condition, rng: random.Random, points: int) -> bool:
-    """Test random points in the box, stopping at the first one meeting the condition."""
+def _random_point(box: Box, rng: random.Random) -> list[float]:
+    """Return a random point in the box."""
     low, high = box
-    return any(condition([rng.uniform(low[i], high[i]) for i in range(3)]) for _ in range(points))
+    return [rng.uniform(low[i], high[i]) for i in range(3)]
 
 
 def _find_overlaps(zones: list[tuple[dict, Box]], figures: dict, rng: random.Random, points: int) -> list[list[str]]:
@@ -99,10 +99,13 @@ def _find_overlaps(zones: list[tuple[dict, Box]], figures: dict, rng: random.Ran
     overlaps = []
     for (a, box_a), (b, box_b) in combinations(zones, 2):
         common = _intersect(box_a, box_b)
-        if common and _any_point_where(
-            common, lambda p: _in_zone(a, figures, p) and _in_zone(b, figures, p), rng, points
-        ):
-            overlaps.append([a["name"], b["name"]])
+        if common is None:
+            continue
+        for _ in range(points):
+            p = _random_point(common, rng)
+            if _in_zone(a, figures, p) and _in_zone(b, figures, p):
+                overlaps.append([a["name"], b["name"]])
+                break
     return overlaps
 
 
@@ -123,10 +126,11 @@ def _find_outside(
         # figures are convex, so a box with all corners in the container lies in it as a whole
         if all(_contains(container, container_axes, list(corner)) for corner in product(*zip(*box))):
             continue
-        if _any_point_where(
-            box, lambda p: _in_zone(zone, figures, p) and not _contains(container, container_axes, p), rng, points
-        ):
-            outside.append(zone["name"])
+        for _ in range(points):
+            p = _random_point(box, rng)
+            if _in_zone(zone, figures, p) and not _contains(container, container_axes, p):
+                outside.append(zone["name"])
+                break
     return outside
 
 
