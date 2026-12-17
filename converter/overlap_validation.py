@@ -1,6 +1,10 @@
-"""Check zones of a project for overlaps and for parts outside of the world zone by testing random points."""
+"""
+Check geometry of a project for overlaps by testing random points:
+zones and the world zone (SHIELD-HIT12A, FLUKA), or figures in the tree of figures (Geant4).
+"""
 
 import random
+from dataclasses import replace
 from itertools import combinations, product
 
 from converter import solid_figures
@@ -102,22 +106,25 @@ def _find_overlaps(zones: list[tuple[dict, Box]], figures: dict, rng: random.Ran
     return overlaps
 
 
-def _find_outside_world(
+def _find_outside(
     zones: list[tuple[dict, Box]],
     figures: dict,
-    world: solid_figures.SolidFigure,
+    container: solid_figures.SolidFigure,
     rng: random.Random,
     points: int,
 ) -> list[str]:
-    """Return names of zones sticking out of the world zone, testing points in the box around each zone."""
-    world_axes = _figure_axes(world)
+    """
+    Return names of zones sticking out of the container (the world zone or the parent figure),
+    testing points in the box around each zone.
+    """
+    container_axes = _figure_axes(container)
     outside = []
     for zone, box in zones:
-        # world figures are convex, so a box with all corners in the world lies in it as a whole
-        if all(_contains(world, world_axes, list(corner)) for corner in product(*zip(*box))):
+        # figures are convex, so a box with all corners in the container lies in it as a whole
+        if all(_contains(container, container_axes, list(corner)) for corner in product(*zip(*box))):
             continue
         if _any_point_where(
-            box, lambda p: _in_zone(zone, figures, p) and not _contains(world, world_axes, p), rng, points
+            box, lambda p: _in_zone(zone, figures, p) and not _contains(container, container_axes, p), rng, points
         ):
             outside.append(zone["name"])
     return outside
@@ -141,5 +148,34 @@ def validate_zones(editor_json: dict, points_per_check: int = 2000, seed: int = 
     rng = random.Random(seed)
     return {
         "overlaps": _find_overlaps(zones, figures, rng, points_per_check),
-        "outside_world": _find_outside_world(zones, figures, world, rng, points_per_check),
+        "outside_world": _find_outside(zones, figures, world, rng, points_per_check),
     }
+
+
+def validate_hierarchy(editor_json: dict, points_per_check: int = 2000, seed: int = 0) -> dict:
+    """
+    Return names of overlapping siblings and of figures sticking out of their parent (Geant4 placement rules).
+    Children are checked in the frame of their parent, as their positions and rotations are relative to it.
+    """
+    rng = random.Random(seed)
+    overlaps, outside_parent = [], []
+    nodes = [editor_json["figureManager"]["figures"][0]]  # the world figure, root of the tree
+    while nodes:
+        node = nodes.pop()
+        children = node.get("children", [])
+        nodes.extend(children)
+
+        # every child is checked as a zone made of this one figure
+        figures, zones = {}, []
+        for child in children:
+            figure = solid_figures.parse_figure(child)
+            axes = _figure_axes(figure)
+            figures[figure.uuid] = (figure, axes)
+            zone = {"name": child["name"], "unionOperations": [[{"mode": "union", "objectUuid": figure.uuid}]]}
+            zones.append((zone, _bounding_box(figure, axes)))
+        parent = replace(solid_figures.parse_figure(node), position=(0, 0, 0), rotation=(0, 0, 0))
+        overlaps += _find_overlaps(zones, figures, rng, points_per_check)
+        outside_parent += [
+            [name, node["name"]] for name in _find_outside(zones, figures, parent, rng, points_per_check)
+        ]
+    return {"overlaps": overlaps, "outside_parent": outside_parent}

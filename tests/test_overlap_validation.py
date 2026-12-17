@@ -1,6 +1,6 @@
 import pytest
 
-from converter.zone_validation import validate_zones
+from converter.overlap_validation import validate_hierarchy, validate_zones
 
 
 def box(uuid, position, size=(2, 2, 2), rotation=(0, 0, 0)):
@@ -62,6 +62,16 @@ def project(figures, zones, world=None):
             "worldZone": world or box("world", (0, 0, 0), (10, 10, 10)),
         },
     }
+
+
+def with_children(figure, *children):
+    """Return the figure with children placed relative to it, as in the Geant4 tree of figures"""
+    return {**figure, "children": list(children)}
+
+
+def tree(world):
+    """Return a Geant4 project with the given world figure as the root of the tree"""
+    return {"figureManager": {"figures": [world]}}
 
 
 def test_overlapping_zones_are_found():
@@ -155,3 +165,32 @@ def test_subtracted_part_outside_world_is_not_reported():
     data = project([box("a", (0, 0, 5)), box("cut", (0, 0, 6))], [])
     data["zoneManager"]["zones"].append(zone("Trimmed", ("union", "a"), ("subtraction", "cut")))
     assert validate_zones(data)["outside_world"] == []
+
+
+def test_children_inside_parent_are_not_reported():
+    """Test if separate children lying inside their parent are not reported"""
+    world = with_children(box("World", (0, 0, 0), (10, 10, 10)), box("A", (-2, 0, 0)), box("B", (2, 0, 0)))
+    assert validate_hierarchy(tree(world)) == {"overlaps": [], "outside_parent": []}
+
+
+def test_child_sticking_out_of_parent_is_found():
+    """Test if a figure sticking out of its parent is reported, although it lies inside the world"""
+    vacuum = with_children(box("Vacuum", (0, 0, 0), (4, 4, 4)), box("Target", (1.5, 0, 0)))
+    world = with_children(box("World", (0, 0, 0), (10, 10, 10)), vacuum)
+    assert validate_hierarchy(tree(world)) == {"overlaps": [], "outside_parent": [["Target", "Vacuum"]]}
+
+
+def test_overlapping_siblings_are_found():
+    """Test if two children of the same parent sharing a part of space are reported"""
+    world = with_children(box("World", (0, 0, 0), (10, 10, 10)), box("A", (0, 0, 0)), box("B", (1, 0, 0)))
+    assert validate_hierarchy(tree(world)) == {"overlaps": [["A", "B"]], "outside_parent": []}
+
+
+def test_children_are_checked_in_frame_of_parent():
+    """
+    Test if a child is placed relative to its shifted and rotated parent: an 8 cm rod at the origin of
+    a 10 cm arm rotated by 45 deg lies along the arm, it would stick out if placed in world coordinates
+    """
+    arm = with_children(box("Arm", (2, 0, 0), (10, 1, 1), (0, 0, 45)), box("Rod", (0, 0, 0), (8, 0.5, 0.5)))
+    world = with_children(box("World", (0, 0, 0), (30, 30, 30)), arm)
+    assert validate_hierarchy(tree(world)) == {"overlaps": [], "outside_parent": []}
