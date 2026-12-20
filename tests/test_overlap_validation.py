@@ -18,7 +18,7 @@ def box(uuid, position, size=(2, 2, 2), rotation=(0, 0, 0)):
     }
 
 
-def cylinder(uuid, position, radius, height, rotation=(0, 0, 0)):
+def cylinder(uuid, position, radius, height, rotation=(0, 0, 0), inner_radius=0):
     """Return a cylinder figure in the editor JSON format, rotation in degrees"""
     return {
         "uuid": uuid,
@@ -27,7 +27,7 @@ def cylinder(uuid, position, radius, height, rotation=(0, 0, 0)):
             "geometryType": "HollowCylinderGeometry",
             "position": list(position),
             "rotation": list(rotation),
-            "parameters": {"innerRadius": 0, "radius": radius, "depth": height},
+            "parameters": {"innerRadius": inner_radius, "radius": radius, "depth": height},
         },
     }
 
@@ -82,7 +82,8 @@ def test_overlapping_zones_are_found():
 
 def test_touching_zones_do_not_overlap():
     """Test if zones only sharing a face are not reported"""
-    data = project([box("a", (0, 0, 0)), box("b", (2, 0, 0))], [("A", "a"), ("B", "b")])
+    size = (0.2, 0.2, 0.2)
+    data = project([box("a", (0.1, 0, 0), size), box("b", (0.3, 0, 0), size)], [("A", "a"), ("B", "b")])
     assert validate_zones(data)["overlaps"] == []
 
 
@@ -167,6 +168,20 @@ def test_subtracted_part_outside_world_is_not_reported():
     assert validate_zones(data)["outside_world"] == []
 
 
+def test_unexpected_operation_raises_error():
+    """Test if a zone with an unknown operation raises an error instead of being treated as an intersection"""
+    data = project([box("a", (0, 0, 0)), box("b", (1, 0, 0))], [])
+    data["zoneManager"]["zones"].append(zone("Z", ("union", "a"), ("reverse-subtraction", "b")))
+    with pytest.raises(ValueError, match="Unexpected CSG operation: reverse-subtraction"):
+        validate_zones(data)
+
+
+def test_zone_cylinder_ignores_inner_radius():
+    """Test if a zone cylinder has no hole, as SHIELD-HIT12A and FLUKA ignore its inner radius"""
+    data = project([cylinder("t", (0, 0, 0), 3, 4, inner_radius=2), box("r", (0, 0, 0))], [("T", "t"), ("R", "r")])
+    assert validate_zones(data)["overlaps"] == [["T", "R"]]
+
+
 def test_children_inside_parent_are_not_reported():
     """Test if separate children lying inside their parent are not reported"""
     world = with_children(box("World", (0, 0, 0), (10, 10, 10)), box("A", (-2, 0, 0)), box("B", (2, 0, 0)))
@@ -194,3 +209,21 @@ def test_children_are_checked_in_frame_of_parent():
     arm = with_children(box("Arm", (2, 0, 0), (10, 1, 1), (0, 0, 45)), box("Rod", (0, 0, 0), (8, 0.5, 0.5)))
     world = with_children(box("World", (0, 0, 0), (30, 30, 30)), arm)
     assert validate_hierarchy(tree(world)) == {"overlaps": [], "outside_parent": []}
+
+
+@pytest.mark.parametrize("rod_radius, overlap", [(1, False), (2.5, True)])
+def test_rod_in_hole_of_tube(rod_radius, overlap):
+    """Test if a rod in the hole of a sibling tube is not reported, unless it reaches the wall"""
+    tube = cylinder("Tube", (0, 0, 0), 3, 4, inner_radius=2)
+    world = with_children(box("World", (0, 0, 0), (10, 10, 10)), tube, cylinder("Rod", (0, 0, 0), rod_radius, 4))
+    assert validate_hierarchy(tree(world))["overlaps"] == ([["Tube", "Rod"]] if overlap else [])
+
+
+@pytest.mark.parametrize("inner_radius, outside", [(0, False), (2, True)])
+def test_bar_across_hole_of_parent_tube(inner_radius, outside):
+    """Test if a bar crossing the hole of its parent tube sticks out, although all its box corners lie in the wall"""
+    parent = with_children(
+        cylinder("Tube", (0, 0, 0), 5, 4, inner_radius=inner_radius), box("Bar", (0, 0, 0), (8, 0.5, 0.5))
+    )
+    world = with_children(box("World", (0, 0, 0), (20, 20, 20)), parent)
+    assert validate_hierarchy(tree(world))["outside_parent"] == ([["Bar", "Tube"]] if outside else [])

@@ -12,6 +12,9 @@ from converter.common import rotate
 
 Box = tuple[list[float], list[float]]  # lower and upper corner
 
+# boxes overlapping by less than this [cm] are treated as touching
+TOLERANCE = 1e-9
+
 
 def _figure_axes(figure: solid_figures.SolidFigure) -> list[list[float]]:
     """Return axes of the figure as placed by the converter."""
@@ -34,7 +37,7 @@ def _contains(figure: solid_figures.SolidFigure, axes: list[list[float]], point:
             and abs(z) <= figure.z_edge_length / 2
         )
     if isinstance(figure, solid_figures.CylinderFigure):
-        return x * x + y * y <= figure.radius_bottom**2 and abs(z) <= figure.height / 2
+        return figure.inner_radius**2 <= x * x + y * y <= figure.radius_bottom**2 and abs(z) <= figure.height / 2
     return x * x + y * y + z * z <= figure.radius**2
 
 
@@ -54,7 +57,7 @@ def _bounding_box(figure: solid_figures.SolidFigure, axes: list[list[float]]) ->
 def _intersect(a: Box, b: Box) -> Box | None:
     """Return the common part of two boxes, or None if they do not overlap."""
     low, high = [max(a[0][i], b[0][i]) for i in range(3)], [min(a[1][i], b[1][i]) for i in range(3)]
-    return (low, high) if all(low[i] < high[i] for i in range(3)) else None
+    return (low, high) if all(high[i] - low[i] > TOLERANCE for i in range(3)) else None
 
 
 def _union(a: Box, b: Box) -> Box:
@@ -88,6 +91,19 @@ def _in_zone(zone: dict, figures: dict, point: list[float]) -> bool:
     )
 
 
+def _crop_zone(zone: dict, boxes: dict, box: Box) -> dict:
+    """Return the zone without subtracted figures that do not reach the box."""
+    rows = []
+    for row in zone["unionOperations"]:
+        kept = []
+        for op in row:
+            reaches_box = _intersect(boxes[op["objectUuid"]], box) is not None
+            if op["mode"] != "subtraction" or reaches_box:
+                kept.append(op)
+        rows.append(kept)
+    return {**zone, "unionOperations": rows}
+
+
 def _random_point(box: Box, rng: random.Random) -> list[float]:
     """Return a random point in the box."""
     low, high = box
@@ -96,11 +112,13 @@ def _random_point(box: Box, rng: random.Random) -> list[float]:
 
 def _find_overlaps(zones: list[tuple[dict, Box]], figures: dict, rng: random.Random, points: int) -> list[list[str]]:
     """Return names of pairs of zones sharing a part of space, testing points where their boxes overlap."""
+    boxes = {uuid: _bounding_box(*figure) for uuid, figure in figures.items()}
     overlaps = []
     for (a, box_a), (b, box_b) in combinations(zones, 2):
         common = _intersect(box_a, box_b)
         if common is None:
             continue
+        a, b = _crop_zone(a, boxes, common), _crop_zone(b, boxes, common)
         for _ in range(points):
             p = _random_point(common, rng)
             if _in_zone(a, figures, p) and _in_zone(b, figures, p):
@@ -121,10 +139,11 @@ def _find_outside(
     testing points in the box around each zone.
     """
     container_axes = _figure_axes(container)
+    convex = not (isinstance(container, solid_figures.CylinderFigure) and container.inner_radius > 0)
     outside = []
     for zone, box in zones:
-        # figures are convex, so a box with all corners in the container lies in it as a whole
-        if all(_contains(container, container_axes, list(corner)) for corner in product(*zip(*box))):
+        # in a convex container a box with all corners in it lies in it as a whole
+        if convex and all(_contains(container, container_axes, list(corner)) for corner in product(*zip(*box))):
             continue
         for _ in range(points):
             p = _random_point(box, rng)
@@ -139,6 +158,12 @@ def validate_zones(editor_json: dict, points_per_check: int = 2000, seed: int = 
     Return names of overlapping zones and of zones sticking out of the world zone.
     Problems smaller than about 1 / points_per_check of the box where points are tested can be missed.
     """
+    for zone in editor_json["zoneManager"]["zones"]:
+        for row in zone["unionOperations"]:
+            for op in row:
+                if op["mode"] not in ("union", "intersection", "subtraction"):
+                    raise ValueError(f"Unexpected CSG operation: {op['mode']}")
+
     figures = {}
     for figure_json in editor_json["figureManager"]["figures"]:
         figure = solid_figures.parse_figure(figure_json)
@@ -154,6 +179,14 @@ def validate_zones(editor_json: dict, points_per_check: int = 2000, seed: int = 
         "overlaps": _find_overlaps(zones, figures, rng, points_per_check),
         "outside_world": _find_outside(zones, figures, world, rng, points_per_check),
     }
+
+
+def _parse_geant4_figure(figure_json: dict) -> solid_figures.SolidFigure:
+    """Parse the figure with the inner radius of a cylinder, as Geant4 makes it a tube."""
+    figure = solid_figures.parse_figure(figure_json)
+    if isinstance(figure, solid_figures.CylinderFigure):
+        figure.inner_radius = float(figure_json["geometryData"]["parameters"].get("innerRadius", 0))
+    return figure
 
 
 def validate_hierarchy(editor_json: dict, points_per_check: int = 2000, seed: int = 0) -> dict:
@@ -172,12 +205,12 @@ def validate_hierarchy(editor_json: dict, points_per_check: int = 2000, seed: in
         # every child is checked as a zone made of this one figure
         figures, zones = {}, []
         for child in children:
-            figure = solid_figures.parse_figure(child)
+            figure = _parse_geant4_figure(child)
             axes = _figure_axes(figure)
             figures[figure.uuid] = (figure, axes)
             zone = {"name": child["name"], "unionOperations": [[{"mode": "union", "objectUuid": figure.uuid}]]}
             zones.append((zone, _bounding_box(figure, axes)))
-        parent = replace(solid_figures.parse_figure(node), position=(0, 0, 0), rotation=(0, 0, 0))
+        parent = replace(_parse_geant4_figure(node), position=(0, 0, 0), rotation=(0, 0, 0))
         overlaps += _find_overlaps(zones, figures, rng, points_per_check)
         outside_parent += [
             [name, node["name"]] for name in _find_outside(zones, figures, parent, rng, points_per_check)
