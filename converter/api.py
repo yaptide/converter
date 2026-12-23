@@ -6,8 +6,17 @@ from converter.common import Parser
 from converter.fluka.parser import FlukaParser
 from converter.geant4.parser import Geant4Parser
 from converter.simulator_detection import REQUIRED_INPUT_FILES, detect_simulators, get_empty_template
+from converter.overlap_validation import validate_hierarchy, validate_zones
 
-__all__ = ["REQUIRED_INPUT_FILES", "detect_simulators", "get_empty_template", "get_parser_from_str", "run_parser"]
+__all__ = [
+    "REQUIRED_INPUT_FILES",
+    "detect_simulators",
+    "get_empty_template",
+    "get_parser_from_str",
+    "run_parser",
+    "validate_hierarchy",
+    "validate_zones",
+]
 
 
 def get_parser_from_str(parser_type: str) -> Parser:
