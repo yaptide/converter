@@ -36,12 +36,14 @@ class CylinderFigure(SolidFigure):
     """
     A cylinder, a cone or a truncated cone. It's defined by the radii of both of
     its bases(top and bottom) and height. A cone can be created by setting one
-    of the radii to zero.
+    of the radii to zero. A tube can be created by setting the inner radius
+    (supported only by Geant4).
     """
 
     radius_top: float = 1.0
     radius_bottom: float = 1.0
     height: float = 1.0
+    inner_radius: float = 0.0
 
     def expand(self, margin: float) -> None:
         """
@@ -82,7 +84,7 @@ class BoxFigure(SolidFigure):
 def parse_figure(figure_dict: dict) -> SolidFigure:
     """Parse json containing information about figure to figure."""
     geometry_type = figure_dict["geometryData"].get("geometryType")
-    if geometry_type in ("CyliderGeometry", "HollowCylinderGeometry"):
+    if geometry_type in ("CylinderGeometry", "HollowCylinderGeometry"):
         return CylinderFigure(
             uuid=figure_dict["uuid"],
             name=figure_dict["name"],
